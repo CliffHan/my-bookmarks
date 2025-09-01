@@ -1,13 +1,7 @@
-export default {
-	fetch(request) {
-		const url = new URL(request.url);
+import { Hono } from 'hono'
 
-		if (url.pathname.startsWith("/api/")) {
-			return Response.json({
-				name: "Cloudflare",
-			});
-		}
+const app = new Hono()
 
-		return new Response(null, { status: 404 });
-	},
-};
+app.get('/api/', (c) => c.json({ name: 'Cloudflare' }))
+
+export default app
