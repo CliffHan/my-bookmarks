@@ -6,8 +6,6 @@ import { createAuth } from './auth'
 
 const app = new Hono()
 
-app.get('/api/', (c) => c.json({ name: 'Cloudflare' }))
-
 // CORS configuration for auth routes
 app.use(
   '/api/auth/**',
@@ -40,6 +38,24 @@ app.use('*', async (c, next) => {
 app.all('/api/auth/*', async (c) => {
   const auth = c.get('auth')
   return auth.handler(c.req.raw)
+})
+
+// test this with next line in browser console::
+// fetch("/api/protected").then(r => r.text().then(t => console.log("Status:", r.status, "Body:", t)))
+app.get('/api/protected', async (c) => {
+  const auth = c.get('auth')
+  try {
+    const session = await auth.api.getSession({
+      headers: c.req.raw.headers,
+    })
+    if (session?.session && session?.user) {
+      return c.text('User signed-in, not implemented yet', 501)
+    } else {
+      return c.text('User not signed-in, refused', 401)
+    }
+  } catch (error) {
+    return c.text(error.message, 500)
+  }
 })
 
 export default app

@@ -1,14 +1,22 @@
 <script setup>
 import { RouterLink, RouterView } from 'vue-router'
 import HelloWorld from './components/HelloWorld.vue'
-import { ref } from 'vue'
+import { authClient } from './lib/auth-client'
 
-const name = ref('Unknown')
+// call use session as an early hook
+const session = authClient.useSession()
 
+// sign in/out according to current session state
 const getName = async () => {
-  const res = await fetch('/api/')
-  const data = await res.json()
-  name.value = data.name
+  if (session.value.data) {
+    await authClient.signOut()
+    return
+  }
+  await authClient.signIn.email({
+    email: 'test@example.com',
+    password: '12345678',
+    rememberMe: true,
+  })
 }
 </script>
 
@@ -18,9 +26,7 @@ const getName = async () => {
 
     <div class="wrapper">
       <HelloWorld msg="You did it!" />
-      <button class="green" @click="getName" aria-label="get name">
-        Name from API is: {{ name }}
-      </button>
+      <button class="green" @click="getName" aria-label="get name">Name from API is: {{ session?.data?.user?.name || "Unknown" }}</button>
       <p>Edit <code>server/index.js</code> to change what the API gets</p>
       <nav>
         <RouterLink to="/">Home</RouterLink>
