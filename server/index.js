@@ -1,10 +1,24 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import { createAuth } from './auth'
+import { createAuth, isTruthy } from './auth'
 
-// Note: configure ALLOWED_ORIGINS in production environment, e.g. "http://example.com,https://app.example.com"
+// Note: some env should be set in production environment, e.g.
+//   ALLOWED_ORIGINS="http://example.com,https://app.example.com"
+//   ALLOW_SIGN_UP=false
+//   ALLOW_ANONYMOUS=true
 
 const app = new Hono()
+
+app.get('/api/config.js', (c) => {
+  const appConfig = {
+    allowSignUp: isTruthy(c.env.ALLOW_SIGN_UP),
+    allowAnonymous: isTruthy(c.env.ALLOW_ANONYMOUS),
+  };
+  const scriptContent = `window.__APP_CONFIG__ = ${JSON.stringify(appConfig)};`;
+  return c.body(scriptContent, 200, {
+    'Content-Type': 'application/javascript; charset=UTF-8',
+  });
+});
 
 // CORS configuration for auth routes
 app.use(
