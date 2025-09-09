@@ -1,4 +1,6 @@
 import { betterAuth } from 'better-auth'
+import { customSession } from 'better-auth/plugins'
+import { admin } from 'better-auth/plugins'
 import { drizzle } from 'drizzle-orm/d1'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { schema } from './db'
@@ -10,10 +12,17 @@ const isTruthy = (value) => {
   return ['true', '1', 'yes', 'on'].includes(value.toLowerCase())
 }
 
+const isUserEscalatable = (user, env) => {
+  const email = user?.email
+  const adminEmails = (env?.ADMIN_EMAILS || '').split(',').map(e => e.trim())
+  return email && (user.role === 'user') && adminEmails.includes(email)
+}
+
 // Single auth configuration that handles both CLI and runtime scenarios
 function createAuth(env) {
   const allowSignUp = isTruthy(env?.ALLOW_SIGN_UP)
   const allowAnonymous = isTruthy(env?.ALLOW_ANONYMOUS)
+
   console.log('createAuth(), allowSignUp', allowSignUp)
   console.log('createAuth(), allowAnonymous', allowAnonymous)
   // Use actual DB for runtime, empty object for CLI
@@ -27,6 +36,24 @@ function createAuth(env) {
       disableSignUp: !allowSignUp,
       requireEmailVerification: false,
     },
+    plugins: [
+      admin(),
+      customSession(async ({ user, session }) => {
+        // TODO: remove debug codes later
+        console.log('customSession(), user:', user)
+        console.log('customSession(), session:', session)
+        console.log('customSession(), env?.ADMIN_EMAILS:', env?.ADMIN_EMAILS)
+        // check if user with email can be (and need to be) admin
+        const privilegeEscalatable = isUserEscalatable(user, env)
+        return {
+          user: {
+            ...user,
+            privilegeEscalatable,
+          },
+          session,
+        }
+      }),
+    ],
   })
 }
 
@@ -34,4 +61,4 @@ function createAuth(env) {
 export const auth = createAuth()
 
 // Export for runtime usage
-export { createAuth, isTruthy }
+export { createAuth, isTruthy, isUserEscalatable }
