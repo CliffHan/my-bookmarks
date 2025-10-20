@@ -1,36 +1,27 @@
 import { betterAuth } from 'better-auth'
 import { customSession } from 'better-auth/plugins'
 import { admin } from 'better-auth/plugins'
-import { drizzle } from 'drizzle-orm/d1'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { schema } from './db'
+import { getDb } from './db/api.js'
 
 // Helper to interpret env var strings more flexibly
-const isTruthy = (value) => {
+export const isTruthy = (value) => {
   if (!value) return false
-  // Considers common "truthy" strings, case-insensitive
   return ['true', '1', 'yes', 'on'].includes(value.toLowerCase())
 }
 
-const isUserEscalatable = (user, env) => {
+export const isUserEscalatable = (user, env) => {
   const email = user?.email
-  const adminEmails = (env?.ADMIN_EMAILS || '').split(',').map(e => e.trim())
-  return email && (user.role === 'user') && adminEmails.includes(email)
+  const adminEmails = (env?.ADMIN_EMAILS || '').split(',').map((e) => e.trim())
+  return email && user.role === 'user' && adminEmails.includes(email)
 }
 
 // Single auth configuration that handles both CLI and runtime scenarios
-function createAuth(env) {
+export function createAuth(env) {
   const allowSignUp = isTruthy(env?.ALLOW_SIGN_UP)
-  const allowAnonymous = isTruthy(env?.ALLOW_ANONYMOUS)
-
-  console.log('createAuth(), allowSignUp', allowSignUp)
-  console.log('createAuth(), allowAnonymous', allowAnonymous)
-  // Use actual DB for runtime, empty object for CLI
-  const db = env ? drizzle(env.DB, { schema, logger: true }) : {}
+  const db = env ? getDb(env) : {}
   return betterAuth({
-    database: drizzleAdapter(db, {
-      provider: 'sqlite', // or "mysql", "sqlite"
-    }),
+    database: drizzleAdapter(db, { provider: 'sqlite' }),
     emailAndPassword: {
       enabled: true,
       disableSignUp: !allowSignUp,
@@ -39,26 +30,77 @@ function createAuth(env) {
     plugins: [
       admin(),
       customSession(async ({ user, session }) => {
-        // TODO: remove debug codes later
-        console.log('customSession(), user:', user)
-        console.log('customSession(), session:', session)
-        console.log('customSession(), env?.ADMIN_EMAILS:', env?.ADMIN_EMAILS)
-        // check if user with email can be (and need to be) admin
         const privilegeEscalatable = isUserEscalatable(user, env)
-        return {
-          user: {
-            ...user,
-            privilegeEscalatable,
-          },
-          session,
-        }
+        return { user: { ...user, privilegeEscalatable }, session }
       }),
     ],
   })
 }
 
+// --- Auth Middleware for Hono ---
+
+export async function mustAuth(c, next) {
+  const auth = c.get('auth')
+  try {
+    const result = await auth.api.getSession({ headers: c.req.raw.headers })
+    if (!(result?.session && result?.user)) {
+      return c.json({ message: 'User not signed-in' }, 401)
+    }
+    c.set('session', result.session)
+    c.set('user', result.user)
+  } catch (error) {
+    console.error('Error fetching session in mustAuth:', error)
+    return c.json({ message: error.message }, 500)
+  }
+  await next()
+}
+
+export async function maybeAuth(c, next) {
+  const auth = c.get('auth')
+  try {
+    const result = await auth.api.getSession({ headers: c.req.raw.headers })
+    c.set('session', result?.session)
+    c.set('user', result?.user)
+  } catch (error) {
+    console.log('Error fetching session in maybeAuth:', error)
+  }
+  await next()
+}
+
+// export function withAuth(handler) {
+//   return async (c, next) => {
+//     const auth = c.get('auth')
+//     try {
+//       const result = await auth.api.getSession({ headers: c.req.raw.headers })
+//       if (result?.session && result?.user) {
+//         c.set('session', result.session)
+//         c.set('user', result.user)
+//         return handler(c, next)
+//       } else {
+//         return c.json({ message: 'User not signed-in' }, 401)
+//       }
+//     } catch (error) {
+//       return c.json({ message: error.message }, 500)
+//     }
+//   }
+// }
+
+// export function withOptionalAuth(handler) {
+//   return async (c, next) => {
+//     const auth = c.get('auth')
+//     try {
+//       const result = await auth.api.getSession({ headers: c.req.raw.headers })
+//       if (result?.session && result?.user) {
+//         c.set('session', result.session)
+//         c.set('user', result.user)
+//       }
+//     } catch (error) {
+//       // Log error but don't block if session fetching fails
+//       console.error('Error fetching session in withOptionalAuth:', error)
+//     }
+//     return handler(c, next)
+//   }
+// }
+
 // Export for CLI schema generation
 export const auth = createAuth()
-
-// Export for runtime usage
-export { createAuth, isTruthy, isUserEscalatable }

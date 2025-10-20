@@ -1,16 +1,30 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from '../views/HomeView.vue'
+import { useAppStore } from '@/stores/app'
 import { authClient } from '@/lib/auth-client'
 
-// TODO: need forgot-password?
+// Import views
+import HomeView from '../views/HomeView.vue'
+import LoadingView from '../views/LoadingView.vue'
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/loading',
+      name: 'loading',
+      component: LoadingView,
+    },
+    {
       path: '/',
       name: 'home',
       component: HomeView,
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, title: 'Home' },
+    },
+    {
+      path: '/management',
+      name: 'management',
+      component: () => import('../views/ManagementView.vue'),
+      meta: { requiresAuth: true, title: 'Management' },
     },
     {
       path: '/sign-in',
@@ -22,64 +36,56 @@ const router = createRouter({
       name: 'sign-up',
       component: () => import('../views/SignUpView.vue'),
     },
-    {
-      path: '/management',
-      name: 'management',
-      component: () => import('../views/ManagementView.vue'),
-      meta: { requiresAuth: true },
-    },
   ],
 })
 
-// navigation guard
-router.beforeEach(async (to, _from, next) => {
-  const { data } = await authClient.getSession()
-  console.log('router.beforeEach(), data', data)
+// New combined navigation guard
+router.beforeEach(async (to, from, next) => {
+  const appStore = useAppStore()
 
-  window.authClient = authClient // TODO: for debug only, remove later
+  if (!appStore.isInitialized) {
+    if (to.name === 'loading') {
+      return next()
+    }
+    return next({
+      name: 'loading',
+      query: { redirect: to.fullPath },
+      replace: true,
+    })
+  }
+
+  const { data } = await authClient.getSession()
   const user = data?.user
-  const session = data?.session
-  const allowAnonymous = !!window.__APP_CONFIG__?.allowAnonymous
-  const allowSignUp = !!window.__APP_CONFIG__?.allowSignUp
   const isAuthenticated = !!user
 
-  // TODO: debug for now, remove later
-  console.log('router.beforeEach(), session', session)
-  console.log('router.beforeEach(), user', user)
-  console.log('router.beforeEach(), allowAnonymous', allowAnonymous)
-  console.log('router.beforeEach(), allowSignUp', allowSignUp)
-  console.log('router.beforeEach(), isAuthenticated', isAuthenticated)
-  console.log('router.beforeEach(), to', to)
+  // Use the config from the store now
+  const allowAnonymous = !!appStore.config?.allowAnonymous
+  const allowSignUp = !!appStore.config?.allowSignUp
 
   if (to.name === 'sign-in' && isAuthenticated) {
-    next({ name: 'home' })
-    return
+    return next({ name: 'home' })
   }
 
   if (to.name === 'sign-up') {
     if (isAuthenticated) {
-      next({ name: 'home' })
-      return
+      return next({ name: 'home' })
     }
     if (!allowSignUp) {
-      next({ name: 'sign-in' })
-      return
+      return next({ name: 'sign-in' })
     }
   }
 
   if (to.name === 'home') {
     if (isAuthenticated || allowAnonymous) {
-      next()
-      return
+      return next()
     }
   }
 
   if (to.meta.requiresAuth && !isAuthenticated) {
-    next({ name: 'sign-in' })
-    return
+    return next({ name: 'sign-in' })
   }
 
-  next()
+  return next()
 })
 
 export default router

@@ -20,7 +20,7 @@ function getLocalD1DB() {
 
 export default defineConfig({
   dialect: 'sqlite',
-  schema: './server/db/index.ts',
+  schema: './server/db/schema.ts',
   out: './drizzle',
   ...(process.env.NODE_ENV === 'production'
     ? {

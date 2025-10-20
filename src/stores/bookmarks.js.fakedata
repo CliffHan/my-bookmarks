@@ -1,0 +1,119 @@
+import { ref, computed } from 'vue'
+import { defineStore } from 'pinia'
+
+// Helper function to generate some fake data
+function _generateFakeData() {
+  const tags = [
+    { id: 'tag-1', name: 'Tech' },
+    { id: 'tag-2', name: 'Vue' },
+    { id: 'tag-3', name: 'UI/UX' },
+    { id: 'tag-4', name: 'Productivity' },
+  ]
+
+  const bookmarks = [
+    {
+      id: 'bm-1',
+      url: 'https://vuejs.org/',
+      title: 'Vue.js Official Website',
+      description: 'The progressive JavaScript framework for building modern web UIs.',
+      isPublic: true,
+      tags: ['tag-1', 'tag-2'],
+    },
+    {
+      id: 'bm-2',
+      url: 'https://dribbble.com/',
+      title: 'Dribbble',
+      description:
+        "The leading destination to find & showcase creative work and home to the world's best design professionals.",
+      isPublic: true,
+      tags: ['tag-3'],
+    },
+    {
+      id: 'bm-3',
+      url: 'https://www.theverge.com/',
+      title: 'The Verge',
+      description: 'The Verge is an American technology news website operated by Vox Media.',
+      isPublic: true,
+      tags: ['tag-1'],
+    },
+    {
+      id: 'bm-4',
+      url: 'http://localhost:8080/internal-docs',
+      title: 'Internal Documentation',
+      description: 'Private engineering documentation, not for public access.',
+      isPublic: false,
+      tags: ['tag-1', 'tag-4'],
+    },
+    {
+      id: 'bm-5',
+      url: 'https://tailwindcss.com/',
+      title: 'Tailwind CSS',
+      description: 'A utility-first CSS framework for rapid UI development.',
+      isPublic: true,
+      tags: ['tag-1', 'tag-2', 'tag-3'],
+    },
+    {
+      id: 'bm-6',
+      url: 'http://localhost:3000/secret-project',
+      title: 'Secret Project Dashboard',
+      description: 'Dashboard for the secret project, internal use only.',
+      isPublic: false,
+      tags: ['tag-4'],
+    },
+  ]
+
+  return { tags, bookmarks }
+}
+
+export const useBookmarksStore = defineStore('bookmarks', () => {
+  // --- State ---
+  const allBookmarks = ref([])
+  const tags = ref([])
+  const selectedTagId = ref('all') // 'all' or a tag id
+  const tagAll = { id: null, name: 'All' }
+  const publicOnly = ref(true)
+
+  // --- Actions ---
+  function fetchData(scope = 'public') {
+    const { tags: allTags, bookmarks: rawBookmarks } = _generateFakeData()
+
+    tags.value = allTags
+    if (scope === 'public') {
+      allBookmarks.value = rawBookmarks.filter((bm) => bm.isPublic)
+    } else {
+      // scope === 'all'
+      allBookmarks.value = rawBookmarks
+    }
+    // Reset selection
+    selectedTagId.value = 'all'
+  }
+
+  function selectTag(tagId) {
+    selectedTagId.value = tagId
+  }
+
+  function setPublicOnly(value) {
+    publicOnly.value = value
+  }
+
+  // --- Getters ---
+  const filteredBookmarks = computed(() => {
+    if (selectedTagId.value === null) {
+      return allBookmarks.value
+    }
+    return allBookmarks.value.filter((bm) => bm.tags.includes(selectedTagId.value))
+  })
+
+  return {
+    // State
+    tags,
+    tagAll,
+    selectedTagId,
+    // Getters
+    filteredBookmarks,
+    // Actions
+    fetchData,
+    selectTag,
+    setPublicOnly,
+  }
+})

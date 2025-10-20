@@ -8,9 +8,9 @@ import { Label } from '@/components/ui/label'
 import { authClient } from '@/lib/auth-client'
 import { toast } from 'vue-sonner'
 import { useRouter } from 'vue-router'
-import { useSessionStore } from '@/stores/session'
+import { useAppStore } from '@/stores/app'
 
-const { allowSignUp, allowAnonymous } = useSessionStore()
+const { allowSignUp, allowAnonymous } = useAppStore()
 const router = useRouter()
 const email = ref('')
 const password = ref('')
